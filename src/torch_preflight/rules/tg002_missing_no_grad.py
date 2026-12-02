@@ -7,7 +7,7 @@ from typing import List, Optional, Tuple
 
 import libcst as cst
 
-from ..analysis.helpers import contains_call_to, dotted_name
+from ..analysis.helpers import dotted_name
 from ..diagnostics import Category, Severity
 from .base import Rule, register
 
@@ -36,6 +36,81 @@ VAL_LOADER_HINTS = ("val", "valid", "test", "eval", "dev", "holdout")
 #: — `models_to_test` in torch's own distributed tests was being read as a validation
 #: dataloader — so the name must also look like something you iterate batches from.
 LOADER_TOKENS = ("loader", "dataset", "batches", "_data", "data_", "iterator")
+
+
+#: Calls that consume or request gradients. ``.backward()`` is only the most common: an
+#: attribution or adversarial routine evaluates a model and differentiates it with
+#: ``torch.autograd.grad`` or ``torch.func``, and wrapping *that* in ``no_grad`` -- which
+#: the autofix would do -- breaks it.
+GRADIENT_CALLS = frozenset(
+    {
+        "backward", "grad", "grad_and_value", "vjp", "jvp", "jacrev", "jacfwd",
+        "jacobian", "hessian", "hvp", "vhp", "enable_grad",
+    }
+)
+
+
+def _is_true(node: Optional[cst.BaseExpression]) -> bool:
+    return isinstance(node, cst.Name) and node.value == "True"
+
+
+class _GradientUseFinder(cst.CSTVisitor):
+    """Does this code ask autograd for anything?
+
+    With ``top_level_only`` it ignores function and class bodies, so the module unit is
+    judged on the statements that actually run at import, not on a ``train()`` it defines.
+    """
+
+    def __init__(self, captum: bool, top_level_only: bool) -> None:
+        self.captum = captum
+        self.top_level_only = top_level_only
+        self.found = False
+
+    def visit_FunctionDef(self, node: cst.FunctionDef) -> bool:
+        return not self.top_level_only
+
+    def visit_ClassDef(self, node: cst.ClassDef) -> bool:
+        return not self.top_level_only
+
+    def visit_Call(self, node: cst.Call) -> bool:
+        if self.found:
+            return False
+        func = node.func
+        name = (
+            func.attr.value if isinstance(func, cst.Attribute)
+            else func.value if isinstance(func, cst.Name) else None
+        )
+        if name in GRADIENT_CALLS:
+            self.found = True
+        # Captum differentiates inside ``.attribute()``; the file never says ``backward``.
+        elif name == "attribute" and self.captum and isinstance(func, cst.Attribute):
+            self.found = True
+        # ``x.requires_grad_()`` turns an input into a leaf someone will differentiate.
+        # ``requires_grad_(False)`` freezes parameters, which says nothing of the kind.
+        elif name == "requires_grad_" and (not node.args or _is_true(node.args[0].value)):
+            self.found = True
+        # ``torch.randn(..., requires_grad=True)``
+        elif any(
+            a.keyword is not None and a.keyword.value == "requires_grad" and _is_true(a.value)
+            for a in node.args
+        ):
+            self.found = True
+        return True
+
+    def visit_Assign(self, node: cst.Assign) -> bool:
+        # ``data.requires_grad = True``, as in an FGSM attack.
+        if _is_true(node.value) and any(
+            isinstance(t.target, cst.Attribute) and t.target.attr.value == "requires_grad"
+            for t in node.targets
+        ):
+            self.found = True
+        return True
+
+
+def _uses_gradients(tree: cst.CSTNode, captum: bool, *, top_level_only: bool = False) -> bool:
+    finder = _GradientUseFinder(captum, top_level_only)
+    tree.visit(finder)
+    return finder.found
 
 
 def _is_pytest_module(path: str) -> bool:
@@ -80,7 +155,7 @@ class _Unit:
     node: Optional[cst.CSTNode]
     name: str
     eval_name: bool = False
-    has_backward: bool = False
+    uses_gradients: bool = False
     #: Flipped by ``model.eval()`` / ``model.train()`` as we walk the body.
     in_eval_mode: bool = False
     #: ``(call node, came from a val/test loop)`` for each unguarded forward pass.
@@ -107,11 +182,19 @@ Wrap the loop in ``with torch.no_grad():``, or decorate the routine with
     def __init__(self, ctx) -> None:
         super().__init__(ctx)
         self._units: List[_Unit] = []
+        self._captum = any(i == "captum" or i.startswith("captum.") for i in ctx.imports)
 
     # ------------------------------------------------------------------- units
 
     def visit_Module(self, node: cst.Module) -> bool:
-        self._units.append(_Unit(node=None, name="<module>"))
+        # The module unit used to be blind to its own top-level ``backward()``.
+        self._units.append(
+            _Unit(
+                node=None,
+                name="<module>",
+                uses_gradients=_uses_gradients(node, self._captum, top_level_only=True),
+            )
+        )
         return True
 
     def leave_Module(self, original_node: cst.Module) -> None:
@@ -123,10 +206,10 @@ Wrap the loop in ``with torch.no_grad():``, or decorate the routine with
             node=node,
             name=name,
             eval_name=_is_eval_name(name) and name != "forward",
-            has_backward=contains_call_to(node, ["backward"]),
+            uses_gradients=_uses_gradients(node, self._captum),
         )
         if self.ctx.is_lightning and name in LIGHTNING_EVAL_HOOKS:
-            unit.has_backward = True  # suppress: Lightning guards these hooks itself
+            unit.uses_gradients = True  # suppress: Lightning guards these hooks itself
         self._units.append(unit)
         return True
 
@@ -163,7 +246,7 @@ Wrap the loop in ``with torch.no_grad():``, or decorate the routine with
         # needs gradients with respect to the input. Reporting it said the function "never
         # calls `.backward()`" while the call sat nine lines below.
         if from_eval_loop and any(
-            _looks_like_eval_loader(f.iterable) and contains_call_to(f.node, ["backward"])
+            _looks_like_eval_loader(f.iterable) and _uses_gradients(f.node, self._captum)
             for f in self.loops
         ):
             from_eval_loop = False
@@ -180,10 +263,10 @@ Wrap the loop in ``with torch.no_grad():``, or decorate the routine with
         if _is_pytest_module(self.ctx.path):
             return
 
-        # A routine that calls ``.backward()`` is training, not evaluating - unless the
+        # A routine that uses gradients is training (or attributing), not evaluating - unless the
         # forward pass we found sits in an explicit validation loop inside it.
         candidates = [
-            node for node, from_loop in unit.candidates if from_loop or not unit.has_backward
+            node for node, from_loop in unit.candidates if from_loop or not unit.uses_gradients
         ]
         if not candidates:
             return

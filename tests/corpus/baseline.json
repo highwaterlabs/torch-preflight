@@ -2511,12 +2511,6 @@
    ],
    [
     "TG002",
-    "beginner_source/introyt/captumyt.py",
-    196,
-    "this module runs a forward pass with autograd enabled but ne"
-   ],
-   [
-    "TG002",
     "intermediate_source/fx_profiling_tutorial.py",
     33,
     "this module runs a forward pass with autograd enabled but ne"
