@@ -3,6 +3,22 @@
 All notable changes to torch-preflight are recorded here. This project follows
 [semantic versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+
+- **TG002 no longer reports, or offers to break, code that differentiates without
+  `.backward()`.** Attribution, saliency and adversarial routines evaluate a model and then
+  ask autograd for gradients through `torch.autograd.grad`, `torch.func`, an input's
+  `requires_grad`, `torch.enable_grad()` or Captum's `.attribute()`. TG002 only recognised
+  `.backward()`, so it reported these routines, and the autofix it offered, `@torch.no_grad()`,
+  would have made them fail. `requires_grad_(False)`, which freezes weights, still counts as
+  evaluation.
+- **TG002 now checks top-level script code for gradient use.** A script that switched to
+  `eval()`, ran a forward pass and called `.backward()` at module level was reported, because
+  the module-level unit never looked. A `.backward()` inside a function defined in that module
+  still does not excuse an evaluation at top level.
+
 ## [0.5.0] — 2026-08-24
 
 Accuracy. 0.4.0 was validated against PyTorch's own source; this release is what happened

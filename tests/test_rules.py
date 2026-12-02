@@ -750,6 +750,90 @@ def test_tg002_quiet_for_lightning_hooks():
     ) == []
 
 
+def test_tg002_quiet_when_the_routine_differentiates_without_backward():
+    """`.backward()` is not the only way to use the graph.
+
+    Saliency, attribution and adversarial code evaluates a model and differentiates it with
+    `torch.autograd.grad` or `torch.func`. We reported those -- and offered to decorate them
+    with `@torch.no_grad()`, an autofix that breaks the code it touches.
+    """
+    for body in (
+        "g, = torch.autograd.grad(y.sum(), x)",
+        "g = torch.autograd.functional.jacobian(model, x)",
+        "g = torch.func.grad(lambda t: model(t).sum())(x)",
+        "x.requires_grad_()",
+        "x.requires_grad = True",
+        "with torch.enable_grad(): z = model(x)",
+    ):
+        source = f"""
+            import torch
+
+            def evaluate(model, x):
+                model.eval()
+                y = model(x)
+                {body}
+            """
+        assert "TG002" not in codes(source), body
+
+
+def test_tg002_quiet_for_captum_attribution():
+    """Reduced from `pytorch/tutorials/beginner_source/introyt/captumyt.py`.
+
+    Captum differentiates inside `.attribute()`, so the file never says `backward`.
+    """
+    assert "TG002" not in codes(
+        """
+        import torch
+        from captum.attr import IntegratedGradients
+
+        model.eval()
+        output = model(input_img)
+        ig = IntegratedGradients(model)
+        attributions = ig.attribute(input_img, target=pred_label_idx)
+        """
+    )
+
+
+def test_tg002_freezing_parameters_is_not_gradient_use():
+    """The guard: `requires_grad_(False)` freezes weights, it does not ask for gradients,
+    and a bare `.attribute()` without captum is just a method."""
+    for body in ("p.requires_grad_(False)", "p.requires_grad = False", "obj.attribute(x)"):
+        source = f"""
+            import torch
+
+            def evaluate(model, x):
+                model.eval()
+                y = model(x)
+                {body}
+            """
+        assert "TG002" in codes(source), body
+
+
+def test_tg002_module_level_backward_counts():
+    """The module unit never looked for gradient use, so a top-level script that switched
+    to eval, ran a forward and backwarded through it was reported."""
+    assert "TG002" not in codes(
+        """
+        model.eval()
+        loss = model(x).sum()
+        loss.backward()
+        """
+    )
+
+
+def test_tg002_module_level_ignores_backward_in_a_defined_function():
+    """The guard: a `train()` defined in the module does not excuse a top-level eval."""
+    assert "TG002" in codes(
+        """
+        def train(model, x):
+            model(x).sum().backward()
+
+        model.eval()
+        preds = model(x)
+        """
+    )
+
+
 # --------------------------------------------------------------------- TG003
 
 

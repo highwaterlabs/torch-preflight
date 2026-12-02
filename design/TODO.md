@@ -614,10 +614,23 @@ Per RFC [0001](rfcs/0001-vram-estimator.md). No new **required** dependencies.
       indexed both spikes and RFC 0003 in `design/README.md`, which had never listed them.
       Re-measured torch to check the README's figure rather than trusting it: still **20 findings
       across 2,285 files**, 18 of them in `torch/testing/_internal`.
-- [ ] **Two known false-positive causes remain unfixed**, both surfacing in TG002: non-model
-      callables read as forward passes (`tokenizer(...)`, `feature_extractor(...)`), and
-      deliberate gradient use for attribution (`captumyt.py`). Also still open, from TG001:
-      the `label` naming heuristic on non-tensor lists, and container element types.
+- [x] **The two TG002 false-positive causes are both closed.** Calls to tokenizers,
+      processors and feature extractors were already silent after the `from_pretrained` fix,
+      whether the object is loaded or passed in as an argument, and probes confirmed it.
+      Gradient use other than `.backward()` (`autograd.grad`, `torch.func`, input
+      `requires_grad`, `enable_grad`, Captum `.attribute()`) now counts as gradient use,
+      which also stops TG002 offering an autofix that broke attribution code. Separately,
+      the module-level unit now checks top-level code for gradient use, which it never did.
+      Corpus diff: exactly one removal, `captumyt.py`.
+- [ ] **Still open from TG001**: the `label` naming heuristic on non-tensor lists
+      ([#56](https://github.com/highwaterlabs/torch-preflight/issues/56)), and container
+      element types ([#55](https://github.com/highwaterlabs/torch-preflight/issues/55)).
+- [ ] **Decide on one-shot top-level forwards in TG002.** Three of the five remaining TG002
+      corpus findings (`fx_profiling_tutorial.py`, `scaled_dot_product_attention_tutorial.py`,
+      `torchvision_tutorial.py`) are a single demonstration forward at module level, not in a
+      loop. Technically true, but an `error` in the `CRITICAL_OOM` category overstates them.
+      Options: demote to `note` when the forward is at module level and outside any loop, or
+      leave as is.
 
 ## Cross-cutting
 
