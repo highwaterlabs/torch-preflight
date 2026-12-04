@@ -58,7 +58,7 @@ Found 1 error in 1 file(s).
 - 🤫 **Quiet on real code** — **20 findings across PyTorch's own 2,285 files**, roughly one per
   hundred, every one read by hand
 - ⚡ **No GPU and no PyTorch required** — pure static analysis over [LibCST](https://github.com/Instagram/LibCST); a CI job asserts torch is never imported
-- 🐍 Python 3.9–3.13, `pyproject.toml` config, pre-commit hook, GitHub Action, SARIF output
+- 🐍 Python 3.10–3.13, `pyproject.toml` config, pre-commit hook, GitHub Action, SARIF output
 
 `ruff` and `flake8` understand Python. They don't understand autograd graphs, gradient
 accumulation, or what `num_workers=0` does to eight GPUs waiting on one CPU. torch-preflight

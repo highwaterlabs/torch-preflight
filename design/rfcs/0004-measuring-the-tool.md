@@ -111,10 +111,24 @@ so path-based behaviour such as the test-suite exemption still applies:
   partial, or the rule's notion of the bug is wrong.
 
 We report recall per rule and overall, with Wilson 95% intervals, and the fix-silenced rate.
+Every table is reported twice: over all confirmed cases, and excluding files in test suites.
+TG002 exempts test suites by design, so counting those cases only as misses would penalise a
+deliberate decision, and dropping them would look like cherry-picking. Two numbers state the
+choice openly. The evaluator decides what counts as a test suite by file path, with the same
+definition as the rule's exemption. It is written out separately in the evaluator rather than
+imported, so the rule's own code never scores itself.
 Results on `dev` are for working on the rules. The reported number is `test`, run with an
 explicit flag, and how often it was run is recorded. If test results are looked at and a rule
 is then changed, the next test number gets a footnote. We do not quietly re-run until it
 looks better.
+
+### A second labeller for confirmations
+
+`triage.py --second` gives a second person a fixed sample (default 50) of candidates the
+first labeller has judged: half confirmed, half not, chosen by hash rather than by anyone. The
+first verdict and note are hidden, and the first labeller is refused. `--agreement` reports
+Cohen's κ, three-way and as confirm vs. not, and lists the disagreements. The second labeller
+needs no mining cache, because their diffs come from GitHub directly.
 
 ### Coverage
 
@@ -226,12 +240,9 @@ Sections 3–5 stand on their own as an evaluation. Sections 6–7 extend it.
 
 ## 10. Open questions
 
-- **Are fixes in test suites in scope?** TG002 deliberately exempts test modules, because a
-  test that never backwards costs nothing worth reporting. Mined candidates include commits
-  adding `no_grad` to test files, and counting them as misses would penalise a design
-  decision. Proposal: a case is out of scope if its file is in a test suite. Decide it at
-  triage time, record the verdict, and state the restriction in any report. It is not a
-  silent filter at mining time.
+*Decided 2026-12-04:* test-suite fixes are triaged like any other, and every result is reported
+both with and without them (§3, Scoring). That beat marking them out of scope at triage, which
+would have added a judgement call to every one.
 
 - Who is the second labeller, for §4 and for a sample of §3's confirmations?
 - Which LLMs, and what spend cap for the baseline runs?
