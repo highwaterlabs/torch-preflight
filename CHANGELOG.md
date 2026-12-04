@@ -5,6 +5,12 @@ All notable changes to torch-preflight are recorded here. This project follows
 
 ## [Unreleased]
 
+### ⚠️ Behaviour change
+
+- **Python 3.9 is no longer supported**; `requires-python` is now `>=3.10`. Python 3.9
+  reached end-of-life in October 2025, and GitHub's current Ubuntu runners no longer ship it,
+  so it could not be tested. pip on 3.9 will keep installing 0.5.0.
+
 ### Fixed
 
 - **TG002 no longer reports, or offers to break, code that differentiates without

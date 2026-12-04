@@ -16,6 +16,7 @@ free/paid boundary, which is itself on the private side of it.
 | [rfcs/](rfcs/) | Designs big enough to need agreement *before* code exists | Permanent record, superseded not deleted |
 | — [0001](rfcs/0001-vram-estimator.md) | Pre-flight VRAM estimation | Implemented |
 | — [0003](rfcs/0003-severity-and-ci-gating.md) | What severity means, and what should fail a build | Implemented |
+| — [0004](rfcs/0004-measuring-the-tool.md) | Measuring recall, precision, baselines, impact and VRAM accuracy | Draft |
 | [spikes/](spikes/) | Time-boxed experiments answering one uncertain question | Permanent record of what we learned |
 | — [0001](spikes/0001-meta-device-activation-capture.md) | Measuring activations on a device that allocates nothing | Complete |
 | — [0002](spikes/0002-scanning-real-training-repos.md) | Pointing the tool at real training code | Complete |
