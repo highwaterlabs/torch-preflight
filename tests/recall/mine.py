@@ -145,7 +145,13 @@ NOT_MINED = {
 # ------------------------------------------------------------------------- gh
 
 class RateLimited(Exception):
-    pass
+    """Back off and retry: a rate limit, or a network failure that will pass."""
+
+
+TRANSIENT = (
+    "connection reset", "timeout", "timed out", "eof", "tls handshake",
+    "http 500", "http 502", "http 503", "http 504", "no such host",
+)
 
 
 def _gh(endpoint: str, params: Dict[str, str], *, accept: Optional[str] = None) -> dict:
@@ -156,8 +162,12 @@ def _gh(endpoint: str, params: Dict[str, str], *, accept: Optional[str] = None) 
         args += ["-H", f"Accept: {accept}"]
     result = subprocess.run(args, capture_output=True, text=True)
     if result.returncode != 0:
-        if "rate limit" in (result.stdout + result.stderr).lower():
+        text = (result.stdout + result.stderr).lower()
+        if "rate limit" in text:
             raise RateLimited(result.stderr.strip()[:200])
+        # A dropped connection or a GitHub 5xx is worth retrying; a 404 or 422 is not.
+        if any(t in text for t in TRANSIENT):
+            raise RateLimited(f"transient: {result.stderr.strip()[:160]}")
         raise RuntimeError(f"gh api {endpoint} failed: {result.stderr.strip()[:300]}")
     return json.loads(result.stdout)
 
@@ -170,10 +180,10 @@ def _gh_paced(endpoint: str, params: Dict[str, str], pace: float) -> dict:
             time.sleep(pace)
             return data
         except RateLimited as exc:
-            print(f"    rate limited; sleeping {delay:.0f}s ({exc})", file=sys.stderr)
+            print(f"    retrying in {delay:.0f}s ({exc})", file=sys.stderr)
             time.sleep(delay)
             delay = min(delay * 2, 900)
-    raise RuntimeError(f"still rate limited after retries: {endpoint}")
+    raise RuntimeError(f"still failing after retries: {endpoint}")
 
 
 def _cached(kind: str, key: str) -> Path:
