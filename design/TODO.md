@@ -632,6 +632,21 @@ Per RFC [0001](rfcs/0001-vram-estimator.md). No new **required** dependencies.
       Options: demote to `note` when the forward is at module level and outside any loop, or
       leave as is.
 
+## Evaluation — RFC 0004
+
+Per [RFC 0004](rfcs/0004-measuring-the-tool.md) (draft).
+
+- [x] **Recall miner and triage tool** in `tests/recall/`: `mine.py` (search, then a filter on
+      what the fix looks like), `triage.py` (a person's verdict, never shown the tool's output),
+      `evaluate.py` (dev/test split fixed by SHA, test runs logged). First TG002 pass:
+      412 candidates, 280 after the signature filter, about 73% of them test split.
+- [ ] Triage to ≥ 200 confirmed cases across rules. Mine the other nine rule classes first.
+- [ ] Check existing deep-learning bug datasets before mining further (§3).
+- [ ] Corpus labelling guidelines and `labels.json`, with a second labeller (§4).
+- [ ] Baselines: LLM, prior ML linters, generic linters, and the provenance-off ablation (§5).
+- [ ] Impact measurements and upstream fixes (§6).
+- [ ] Multi-GPU VRAM matrix (§7). It closes #21–24.
+
 ## Cross-cutting
 
 - [x] Name and org settled: package `torch-preflight`, org `highwaterlabs`, deliberately
