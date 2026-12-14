@@ -26,7 +26,8 @@ What this deliberately does not do
 fires is no longer judging the commit. Nor does it show the case's dev/test split, which is
 derived from the SHA in ``evaluate.py`` and must not influence the verdict.
 
-The question to ask of each diff: *before this commit, was there a defect of this class, and
+**Read ``tests/LABELLING.md`` first.** It defines each rule's bug class and what counts. The
+question to ask of each diff: *before this commit, was there a defect of this class, and
 does this commit remove it?* Newly written code that happens to include ``no_grad`` is not a
 fix, because nothing was defective. Code wrapped in ``no_grad`` that previously ran without
 it is.
@@ -72,6 +73,19 @@ CACHE = Path(
     or Path.home() / ".cache" / "torch-preflight-recall"
 )
 RULE_CODES = {f"TG{n:03d}" for n in range(1, 20)}
+GUIDELINES = HERE.parent / "LABELLING.md"
+
+
+def guidelines_version() -> str:
+    """The version line of LABELLING.md, recorded with every verdict. If the guidelines
+    change, the labels made under an older version can be found and re-checked."""
+    import re
+
+    if GUIDELINES.exists():
+        match = re.search(r"\*\*Version (\d+(?:\.\d+)*)", GUIDELINES.read_text())
+        if match:
+            return match.group(1).strip()
+    return "unknown"
 VERDICTS = {"c": "confirm", "o": "out-of-scope", "r": "reject"}
 
 
@@ -160,7 +174,9 @@ def _show(row: dict, index: int, total: int) -> None:
 def _review(rows: List[dict], out: Path) -> None:
     """Show each candidate and append a verdict to ``out``."""
     labeller = _labeller()
-    print(f"{len(rows)} candidates to review, as {labeller}. Ctrl-D or q to stop.")
+    version = guidelines_version()
+    print(f"{len(rows)} candidates to review, as {labeller}, under guidelines {version}.")
+    print("Read tests/LABELLING.md first. Ctrl-D or q to stop.")
     with out.open("a") as fh:
         for i, row in enumerate(rows, 1):
             _show(row, i, len(rows))
@@ -205,6 +221,7 @@ def _review(rows: List[dict], out: Path) -> None:
                     "verdict": VERDICTS[cmd],
                     "note": note,
                     "labeller": labeller,
+                    "guidelines": version,
                     "at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
                 }
                 fh.write(json.dumps(record) + "\n")

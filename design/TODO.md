@@ -641,11 +641,26 @@ Per [RFC 0004](rfcs/0004-measuring-the-tool.md) (draft).
       `evaluate.py` (dev/test split fixed by SHA, test runs logged). First TG002 pass:
       412 candidates, 280 after the signature filter, about 73% of them test split.
 - [ ] Triage to ≥ 200 confirmed cases across rules. Mine the other nine rule classes first.
-- [ ] Check existing deep-learning bug datasets before mining further (§3).
-- [ ] Corpus labelling guidelines and `labels.json`, with a second labeller (§4).
+- [x] **Surveyed existing datasets** (§3). None is a ready-made recall set. PySiAssist
+      (SANER 2024) is a ready-made *comparison*: 144 buggy and 70 correct snippets, five
+      patterns overlapping ours, with its checker's and ChatGPT's results per snippet.
+      It has no licence: evaluate and cite, never redistribute.
+- [ ] Map PySiAssist's positives onto our classes (a person, using `tests/LABELLING.md`).
+      Then run the head-to-head. Hold it out until the mapping is done.
+- [ ] Ask the PySiAssist authors for permission before publishing per-snippet results.
+- [x] **Labelling guidelines drafted**: `tests/LABELLING.md`, v0.1. They cover both triage and
+      corpus labels, and each verdict now records the guidelines version.
+- [ ] Both labellers revise the guidelines before labels count (open points at the end).
+- [ ] Corpus `labels.json`, with a second labeller (§4).
 - [ ] Baselines: LLM, prior ML linters, generic linters, and the provenance-off ablation (§5).
 - [ ] Impact measurements and upstream fixes (§6).
 - [ ] Multi-GPU VRAM matrix (§7). It closes #21–24.
+
+- [ ] **TG005 false positive: `log_softmax` before `CrossEntropyLoss`.** Applying
+      `log_softmax` twice changes nothing, so `cross_entropy(log_softmax(x))` equals
+      `cross_entropy(x)` exactly (checked: 2.5713 both ways), yet the rule reports an
+      error claiming the gradients shrink. Plain `softmax` before CE, and `softmax` into
+      `NLLLoss`, stay wrong. Fix separately, and check the corpus for findings this removes.
 
 ## Cross-cutting
 
