@@ -92,12 +92,38 @@ There are four stages, and the tool runs in none of them:
    otherwise `dev`. The split is fixed by the SHA before anyone looks at the case, so nobody
    can choose which cases land in the test set.
 
-### Existing datasets first
+### Existing datasets: what is out there (surveyed 2026-12-14)
 
-Published studies of deep-learning bugs collected real fault-fixing commits; Humbatova et al.
-(ICSE 2020) and Islam et al. (FSE 2019) are good places to start. Check each one's licence and
-what it contains before mining from scratch. A case from an existing dataset carries its
-source in the record and goes through the same human confirmation.
+None of the published datasets is a ready-made recall benchmark for these rules. One is a
+ready-made **comparison**.
+
+| dataset | what it is | use here |
+|---|---|---|
+| **PySiAssist** (SANER 2024, "Investigating and Detecting Silent Bugs in PyTorch Programs") | 365 silent-bug posts from the PyTorch forum, with root causes; 14 bug patterns; a static checker; and a **test set of 144 buggy and 70 correct snippets** with the checker's and ChatGPT's per-snippet results | **A head-to-head comparison.** Five of its patterns overlap ours: model evaluation ↔ TG002/TG011, optimizer and loss ↔ TG003, computational graph ↔ TG001, random ↔ TG008, loss and activation ↔ TG005/TG006. That is about 66 positives. It also brings a published LLM baseline. |
+| **TrainCheck** (OSDI 2025) | 20 reproduced silent training errors, plus an empirical study of 88; a runtime checker based on training invariants | **Related work, and a few cases.** It is the runtime counterpart to this tool. A small number of its cases, such as a missing `zero_grad`, may fit our classes. |
+| **gDefects4DL** (2022) | 64 reproducible bugs from TensorFlow/Keras and PyTorch projects | Check the PyTorch subset for our classes. Small. |
+| **Defects4ML** (Morovati et al., 2023) | 100 bugs, TensorFlow/Keras only | Not usable: no PyTorch. |
+| **Humbatova et al.** (ICSE 2020) | A taxonomy built from 1,059 GitHub artefacts, with a Zenodo package | Taxonomy for the coverage analysis (out-of-scope categories). Mostly TensorFlow/Keras. |
+| **Denchmark** (2021) | 4,577 bug reports, not reproduced | Not usable as cases. |
+
+"Real faults in deep learning fault benchmarks: how real are they?" (arXiv 2412.16336) found
+that many faults in published benchmarks are not real, or not reproducible. That is why
+every case here, whatever its source, goes through the same human confirmation.
+
+**PySiAssist comes with conditions.**
+
+- **No licence.** Its repository declares none, so it is all rights reserved. We may read it
+  and evaluate against it, citing it, but we **do not redistribute its snippets**. Ask the
+  authors before publishing any per-snippet results.
+- **Pattern ≠ class.** Its patterns are not our classes. Pattern 2, for example, also flags
+  `no_grad` *without* `eval()`, which is a different bug. Each positive needs a person to
+  map it to one of our classes, or to none, using the same guidelines. No snippet's pattern
+  is taken as our label.
+- **Held out from the start.** We do not run this tool on any of its snippets until that
+  mapping is done, and no rule changes in response to its results. Its test set is a test
+  set for us too.
+- **Snippets, not files.** They are forum excerpts. Some will not parse, and some lack the
+  context a file-level analysis needs. Report those, rather than dropping them.
 
 ### Scoring
 
@@ -145,7 +171,7 @@ and it is meant to be.
 
 ## 4. Precision: recorded labels
 
-- **Guidelines first.** `tests/corpus/LABELLING.md`, one section per rule: what counts as a
+- **Guidelines first.** [`tests/LABELLING.md`](../../tests/LABELLING.md) (draft 0.1, written 2026-12-14), one section per rule: what counts as a
   true positive, a false positive, and *deliberate*. Deliberate is right about the code, but
   the author meant it, as in pipeline-parallel graph retention. TG004 needs the most care. It
   accounts for a large share of the findings, and whether a DataLoader "stalls the GPU"
