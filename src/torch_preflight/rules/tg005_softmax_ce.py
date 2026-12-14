@@ -31,6 +31,10 @@ decreases, which is why this survives code review.
 ``nn.NLLLoss`` is the mirror image - it expects ``log_softmax`` output, so feeding it plain
 ``softmax`` probabilities is also wrong.
 
+``log_softmax`` before ``CrossEntropyLoss`` is *not* reported. Log-probabilities already
+satisfy ``logsumexp == 0``, so applying ``log_softmax`` again returns them unchanged: the
+loss and its gradients are exactly those of the raw logits.
+
 Pass logits straight to ``CrossEntropyLoss``, and keep ``softmax`` for inference-time
 probability reporting only.
 """.strip()
@@ -107,9 +111,8 @@ probability reporting only.
         if leaf not in SOFTMAX_LAYERS:
             return
 
+        # ``nn.LogSoftmax`` feeding either loss is correct: see ``_is_mismatch``.
         if leaf == "Softmax" and self.ctx.uses_cross_entropy:
-            detail = "`nn.CrossEntropyLoss` in this file already applies `log_softmax`"
-        elif leaf == "LogSoftmax" and self.ctx.uses_cross_entropy and not self.ctx.uses_nll_loss:
             detail = "`nn.CrossEntropyLoss` in this file already applies `log_softmax`"
         elif leaf == "Softmax" and self.ctx.uses_nll_loss:
             detail = "`nn.NLLLoss` in this file expects log-probabilities, not probabilities"
@@ -150,9 +153,13 @@ probability reporting only.
         return None
 
     def _is_mismatch(self, kind: str, activation: str) -> bool:
-        if kind == "ce":
-            return True  # CE wants logits; both softmax and log_softmax are wrong
-        return activation == "softmax"  # NLLLoss wants log_softmax, not softmax
+        """Only plain ``softmax`` is wrong, for either loss.
+
+        ``log_softmax`` is idempotent: its output already has ``logsumexp == 0``, so the
+        ``log_softmax`` inside ``CrossEntropyLoss`` returns it unchanged and the loss and
+        gradients equal those of the raw logits. Earlier versions reported it as an error.
+        """
+        return activation == "softmax"
 
     def _message(self, kind: str, activation: str, *, inline: bool, var: str = "") -> str:
         loss = "`CrossEntropyLoss`" if kind == "ce" else "`NLLLoss`"

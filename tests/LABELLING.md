@@ -17,9 +17,10 @@ what the rule happens to detect. The rule may be narrower than its class, which 
 recall. It may also flag things outside the class, which costs it precision. Neither one
 redefines the class.
 
-TG005 shows why this matters. The rule reports `log_softmax` before `CrossEntropyLoss` as a
-bug, but `log_softmax` gives the same result when applied twice, so that loss is exactly
-correct. Under these guidelines that finding is a **false positive**, whatever the rule says.
+TG005 shows why this matters. The rule used to report `log_softmax` before
+`CrossEntropyLoss` as a bug, but `log_softmax` gives the same result when applied twice, so
+that loss is exactly correct. Under these guidelines such a finding is a **false positive**,
+whatever the rule says.
 
 So, while labelling:
 
@@ -184,7 +185,7 @@ wrong, and training is slow or plateaus.
   - `softmax` changed to `log_softmax` before `NLLLoss`.
 - **Reject / FP:**
   - **`log_softmax` before `CrossEntropyLoss`.** Applying `log_softmax` twice changes
-    nothing, so the loss and gradients are exactly correct. (The rule currently flags this.)
+    nothing, so the loss and gradients are exactly correct. (The rule flagged this until it was fixed.)
   - `softmax` used only for predictions or metrics, off the loss path.
   - Attention softmax.
 

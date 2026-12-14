@@ -656,11 +656,13 @@ Per [RFC 0004](rfcs/0004-measuring-the-tool.md) (draft).
 - [ ] Impact measurements and upstream fixes (§6).
 - [ ] Multi-GPU VRAM matrix (§7). It closes #21–24.
 
-- [ ] **TG005 false positive: `log_softmax` before `CrossEntropyLoss`.** Applying
+- [x] **TG005 false positive: `log_softmax` before `CrossEntropyLoss`.** Applying
       `log_softmax` twice changes nothing, so `cross_entropy(log_softmax(x))` equals
-      `cross_entropy(x)` exactly (checked: 2.5713 both ways), yet the rule reports an
-      error claiming the gradients shrink. Plain `softmax` before CE, and `softmax` into
-      `NLLLoss`, stay wrong. Fix separately, and check the corpus for findings this removes.
+      `cross_entropy(x)` exactly (checked: 2.5713 both ways), yet the rule reported an
+      error claiming the gradients shrink. Now quiet, inline, through a variable and as a
+      final `nn.LogSoftmax` layer; a test checks the loss and gradients numerically. Plain
+      `softmax` before CE, and `softmax` into `NLLLoss`, are still reported. No corpus
+      finding changed: none of the 13 repositories does this.
 
 ## Cross-cutting
 
