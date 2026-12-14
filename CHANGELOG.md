@@ -24,6 +24,10 @@ All notable changes to torch-preflight are recorded here. This project follows
   `eval()`, ran a forward pass and called `.backward()` at module level was reported, because
   the module-level unit never looked. A `.backward()` inside a function defined in that module
   still does not excuse an evaluation at top level.
+- **TG005 no longer reports `log_softmax` before `CrossEntropyLoss`.** `log_softmax` returns
+  its own output unchanged, so the loss and gradients equal those of the raw logits; the rule
+  reported an error claiming they shrink. A model ending in `nn.LogSoftmax` with
+  `CrossEntropyLoss` is no longer reported either. Plain `softmax` before either loss still is.
 
 ## [0.5.0] — 2026-08-24
 

@@ -1,5 +1,6 @@
 """Rule-by-rule behaviour: what must fire, and what must stay quiet."""
 
+import pytest
 from conftest import analyze, codes
 
 from torch_preflight.diagnostics import Severity
@@ -1118,6 +1119,54 @@ def test_tg005_quiet_for_nll_with_log_softmax():
             return F.nll_loss(F.log_softmax(model(x), dim=1), y)
         """
     ) == []
+
+
+def test_tg005_quiet_for_log_softmax_before_cross_entropy():
+    """``log_softmax`` is idempotent, so ``cross_entropy(log_softmax(x))`` equals
+    ``cross_entropy(x)`` exactly, loss and gradients alike. We used to report it as an error.
+    """
+    assert codes(
+        """
+        import torch.nn as nn
+        import torch.nn.functional as F
+
+        criterion = nn.CrossEntropyLoss()
+
+        def step(model, x, y):
+            log_probs = F.log_softmax(model(x), dim=1)
+            return F.cross_entropy(F.log_softmax(model(x), dim=1), y) + criterion(log_probs, y)
+        """
+    ) == []
+
+
+def test_tg005_quiet_for_a_log_softmax_layer_with_cross_entropy():
+    assert codes(
+        """
+        import torch.nn as nn
+
+        criterion = nn.CrossEntropyLoss()
+        head = nn.Sequential(nn.Linear(8, 4), nn.LogSoftmax(dim=1))
+        """
+    ) == []
+
+
+def test_log_softmax_before_cross_entropy_is_exact():
+    """The numerical fact the two tests above rely on."""
+    torch = pytest.importorskip("torch")
+    import torch.nn.functional as F
+
+    torch.manual_seed(0)
+    logits = torch.randn(4, 5, requires_grad=True)
+    y = torch.tensor([0, 3, 1, 4])
+
+    plain = F.cross_entropy(logits, y)
+    (g_plain,) = torch.autograd.grad(plain, logits)
+    wrapped = F.cross_entropy(F.log_softmax(logits, dim=1), y)
+    (g_wrapped,) = torch.autograd.grad(wrapped, logits)
+
+    assert torch.allclose(plain, wrapped)
+    assert torch.allclose(g_plain, g_wrapped, atol=1e-6)
+    assert not torch.allclose(plain, F.cross_entropy(F.softmax(logits, dim=1), y))
 
 
 def test_tg005_flags_softmax_passed_to_nll():
